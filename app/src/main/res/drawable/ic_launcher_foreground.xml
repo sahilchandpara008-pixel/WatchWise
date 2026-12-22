@@ -1,0 +1,4 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/reel_mark"
+    android:insetLeft="22%" android:insetRight="20%"
+    android:insetTop="21%" android:insetBottom="21%" />

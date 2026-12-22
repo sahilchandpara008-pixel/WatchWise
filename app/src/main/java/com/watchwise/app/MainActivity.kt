@@ -1,0 +1,70 @@
+package com.watchwise.app
+
+import com.watchwise.app.analytics.Action as CampaignAction
+import com.watchwise.app.analytics.Campaign
+
+import android.content.Intent
+import android.graphics.Color
+import androidx.activity.SystemBarStyle
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import com.watchwise.app.core.DeepLinks
+import com.watchwise.app.designsystem.theme.WatchWiseTheme
+import com.watchwise.app.monetization.AdsManager
+import com.watchwise.app.navigation.WatchWiseNavHost
+import com.watchwise.app.notifications.EXTRA_OPEN_TITLE
+import com.watchwise.app.monetization.AdPolicyLoader
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var ads: AdsManager
+    @Inject lateinit var adPolicyLoader: AdPolicyLoader
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        Campaign.start(application)
+        // The app uses a dark palette even when the phone is in light mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        handleIntent(intent)
+
+        // Consent first; the ads SDK only starts once consent allows it.
+        // No ad is ever shown at startup.
+        ads.gatherConsent(this)
+
+        setContent {
+            WatchWiseTheme {
+                WatchWiseNavHost()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { adPolicyLoader.load() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN_TITLE)?.let {
+            if (DeepLinks.pendingTitleKey.value != it) Campaign.record(CampaignAction.ALERT)
+            DeepLinks.pendingTitleKey.value = it
+            intent.removeExtra(EXTRA_OPEN_TITLE)
+        }
+    }
+}

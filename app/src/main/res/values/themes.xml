@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.WatchWise" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cine_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- System splash (Android 12 API, back-ported by core-splashscreen). -->
+    <style name="Theme.WatchWise.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/cine_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.WatchWise</item>
+    </style>
+
+    <!-- Home screen: the person's own wallpaper shows through. -->
+    <style name="Theme.WatchWise.Launcher" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+</resources>
