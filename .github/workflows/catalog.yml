@@ -1,0 +1,97 @@
+name: Verify WatchWise catalog
+on:
+  workflow_dispatch:
+    inputs:
+      demo_ads:
+        type: boolean
+        default: false
+        description: Use Google demo units for the unpublished integration test
+      android:
+        type: boolean
+        default: false
+        description: Also run an unpublished Android build against the loopback Worker
+      local:
+        type: boolean
+        default: false
+        description: Exercise the local Worker with the repository TMDB secret
+permissions:
+  contents: read
+jobs:
+  catalog:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check deployed Cloudflare endpoints
+        if: ${{ !inputs.local }}
+        run: node backend/tmdb-proxy/check.mjs
+      - name: Check the fetch handler with real TMDB data
+        if: inputs.local
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: node backend/tmdb-proxy/check.mjs --local
+
+  integration:
+    needs: catalog
+    if: inputs.local && inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Assemble disposable test build with loopback-only HTTP
+        env:
+          DEMO_ADS: ${{ inputs.demo_ads }}
+        run: |
+          mkdir -p app/src/release/res/xml candidate
+          cat > app/src/release/res/xml/loopback.xml <<'EOF'
+          <network-security-config>
+            <base-config cleartextTrafficPermitted="false"/>
+            <domain-config cleartextTrafficPermitted="true">
+              <domain includeSubdomains="false">127.0.0.1</domain>
+            </domain-config>
+          </network-security-config>
+          EOF
+          cat > app/src/release/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:networkSecurityConfig="@xml/loopback"/>
+          </manifest>
+          EOF
+          args=()
+          if [[ "$DEMO_ADS" == "true" ]]; then
+            args+=(-PADMOB_APP_ID=ca-app-pub-3940256099942544~3347511713)
+            args+=(-PADMOB_NATIVE_ID=ca-app-pub-3940256099942544/1044960115)
+            args+=(-PADMOB_REWARDED_ID=ca-app-pub-3940256099942544/5224354917)
+            args+=(-PADMOB_INTERSTITIAL_ID=ca-app-pub-3940256099942544/1033173712)
+          fi
+          gradle --no-daemon -PTMDB_PROXY_URL=http://127.0.0.1:8765/ "${args[@]}" assembleRelease
+          cp app/build/outputs/apk/release/*.apk candidate/
+      - name: Start local TMDB Worker
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          node backend/tmdb-proxy/loopback.mjs >/dev/null 2>&1 &
+          sleep 1
+          curl --fail --silent http://127.0.0.1:8765/health | grep -q '"keyConfigured":true'
+      - name: Exercise real movies and selected ad units on a test device
+        env:
+          LIVE: "true"
+          LOCAL_WORKER: "true"
+          EMULATOR_API: "35"
+        run: bash scripts/run_android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-visual-checks
+          path: checks/
